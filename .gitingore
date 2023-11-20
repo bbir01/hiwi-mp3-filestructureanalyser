@@ -1,0 +1,6 @@
+# python
+venv
+__pycache__
+
+# macOS Finder artifacts
+.DS_Store
