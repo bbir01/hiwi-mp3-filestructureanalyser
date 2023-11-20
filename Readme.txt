@@ -10,4 +10,4 @@ If the data of mp3 frames is also required the following script can be used simi
 Usage:
 python3 ./mp3data.py -i <inputFile> -o <outputFile> 
 
-The Output will also be a JSON file, just with additional information regarding audio data content.
+The Output will also be a JSON file, just with additional information regarding audio data content. Note that empty bytes are encoded with -.
