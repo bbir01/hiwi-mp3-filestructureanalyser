@@ -103,6 +103,8 @@ def identifyId3v2(audioData, integrityHandler): #implements id3v2.3
         return None
 
     if idPos != 0:
+        integrityHandler.addReport("INFO", "Id3v2", "NotFound", f"File does not contain {ID3V2_ID.decode()}-Tag.")
+        return None
         integrityHandler.addReport("WARNING", "Id3v2", "UnidentifiedDataPriorTag", f"Found {idPos} bytes prior {ID3V2_ID.decode()}-Tag.")
 
     plPos = idPos + 10
