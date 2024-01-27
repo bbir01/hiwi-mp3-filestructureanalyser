@@ -1,0 +1,4 @@
+#!/bin/bash
+
+docker run --rm --tty --volume=$(realpath ./io):/home/mp3filestructureanalyser/io mp3filestructureanalyser "$@"
+exit $?

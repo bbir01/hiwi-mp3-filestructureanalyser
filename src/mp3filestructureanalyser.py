@@ -1,0 +1,210 @@
+#################### License #########################################
+#
+# BSD-3-Clause / “New BSD License”
+#
+# Copyright 2023 Otto-von-Guericke University Magdeburg, Advanced Multimedia and Security Lab (AMSL), Christian Kraetzer, Bernhard Birnbaum
+# All rights reserved
+#
+#
+# Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+# 
+# 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+# 
+# 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+# 
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.  
+#
+#
+#######################################################################
+
+import argparse
+import json
+from functools import reduce
+from pathlib import Path
+import sys
+
+from alive_progress import alive_bar
+from decoder.ID3_Parser import ID3, ID3v1
+from decoder.MP3_Parser import MP3Parser
+import mp3utils
+from texttable import Texttable
+
+parser = argparse.ArgumentParser(
+    prog="./mp3filestructureanalyser",
+    description="extracts a description of the structure of the analysed mp3 file",
+    epilog="MP3 decoder by tomershay100, but heavily tweaked (https://github.com/tomershay100/mp3-steganography-lib)"
+)
+parser.add_argument("-i", "--input", type=str, required=True, help="input has to be the MP3 file to be analysed")
+parser.add_argument("-o", "--output", type=str, default=None, help="output will be a JSON file with the description of the structure of the analysed file")
+parser.add_argument("-d", "--data", action='store_true', help="include mpeg frame data in output json")
+parser.add_argument("-f", "--force", action='store_true', help="allow overwriting of existing output path")
+
+#TODO:
+# http://www.mp3-tech.org/programmer/docs/mp3_theory.pdf
+# - Coverage-Algorithm
+# - tabellensicht mit header infos und generellen infos
+
+args = parser.parse_args()
+
+INPUT_PATH = Path(args.input).resolve()
+OUTPUT_PATH = Path(args.output).resolve() if not args.output is None else None
+SWITCH_DATA = args.data
+SWITCH_FORCE = args.force
+
+print(f"##############################################################################")
+print(f"#                          MP3FileStructureAnalyzer                          #")
+print(f"##############################################################################")
+
+print(f"\n  INPUT_PATH = {INPUT_PATH}\n  OUTPUT_PATH = {OUTPUT_PATH}\n  SWITCH_DATA = {'On' if SWITCH_DATA else 'Off'}\n  SWITCH_FORCE = {'On' if SWITCH_FORCE else 'Off'}\n")
+
+if not INPUT_PATH.exists():
+    print(f"ERROR: Could not find input file '{INPUT_PATH}'!")
+    sys.exit(1)
+
+if (not OUTPUT_PATH is None) and OUTPUT_PATH.exists() and (not SWITCH_FORCE):
+    print(f"ERROR: Output file '{OUTPUT_PATH}' does already exist!")
+    sys.exit(1)
+
+with open(INPUT_PATH, "rb") as f:
+    hex_data: list = [c for c in f.read()]
+
+    with alive_bar(len(hex_data), title="Analyzing MP3", length=25) as pbar:
+        id3v2_decoder: ID3 = ID3(hex_data)
+        parsing_offset = 0
+        if id3v2_decoder.is_valid:
+            parsing_offset = id3v2_decoder.offset
+        if parsing_offset > 0:
+            print(f"found {parsing_offset} bytes ID3v2 data")
+            pbar(parsing_offset, skipped=True)
+
+        print(f"mpeg data")
+        mp3_parser: MP3Parser = MP3Parser(hex_data, parsing_offset)
+        parsed_frames = mp3_parser.parse_file(pbar, SWITCH_DATA)
+        print(f"{parsed_frames} mpeg frames parsed")
+
+        id3v1_offset = mp3_parser.frames[-1]["position"] + mp3_parser.frames[-1]["length"]
+        id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:])
+        if id3v1_decoder.is_valid:
+            print(f"found {128} bytes ID3v1 data")
+            pbar(128, skipped=True)
+
+    json_dict = {
+        "file": INPUT_PATH.name,
+        "size": len(hex_data),
+        "frames": parsed_frames,
+        "global_header_info": {
+            "length": mp3utils.default_statistics([frame["length"] for frame in mp3_parser.frames]),
+            "samples": mp3utils.default_statistics([frame["samples"] for frame in mp3_parser.frames]),
+            "version": mp3utils.default_categorical([frame["header"]["version"] for frame in mp3_parser.frames], [1, 2, 2.5]),
+            "layer": mp3utils.default_categorical([frame["header"]["layer"] for frame in mp3_parser.frames], [1, 2, 3]),
+            "crc": mp3utils.default_categorical([frame["header"]["crc"] for frame in mp3_parser.frames], [0, 1]),
+            "bitrate": mp3utils.default_statistics([frame["header"]["bitrate"] for frame in mp3_parser.frames]),
+            "samplerate": mp3utils.default_statistics([frame["header"]["samplerate"] for frame in mp3_parser.frames]),
+            "padding": mp3utils.default_categorical([frame["header"]["padding"] for frame in mp3_parser.frames], [0, 1]),
+            "private": mp3utils.default_categorical([frame["header"]["private"] for frame in mp3_parser.frames], [0, 1]),
+            "mode": mp3utils.default_categorical([frame["header"]["mode"] for frame in mp3_parser.frames], ["ChannelMode.Stereo", "ChannelMode.JointStereo", "ChannelMode.DualChannel", "ChannelMode.Mono"]),
+            "modeExt": mp3utils.default_categorical([frame["header"]["modeExt"] for frame in mp3_parser.frames], ["ModeExtension.IntensityOffMSOff", "ModeExtension.IntensityOnMSOff", "ModeExtension.IntensityOffMSOn", "ModeExtension.IntensityOnMSOn", "ModeExtension.NONE"]),
+            "copyright": mp3utils.default_categorical([frame["header"]["copyright"] for frame in mp3_parser.frames], [0, 1]),
+            "original": mp3utils.default_categorical([frame["header"]["original"] for frame in mp3_parser.frames], [0, 1]),
+            "emphasis": mp3utils.default_categorical([frame["header"]["emphasis"] for frame in mp3_parser.frames], ["Emphasis.NONE", "Emphasis.MS5015", "Emphasis.Reserved", "Emphasis.CCITJ17"])
+        },
+        "structure": {
+            "id3v2": {
+                "version": id3v2_decoder.version,
+                "length": id3v2_decoder.offset,
+                "flags": id3v2_decoder.id3_flags,
+                "tags": [{
+                    "id": tag.id,
+                    "position": tag.position,
+                    "payload": tag.position + 10,
+                    "length": len(tag.content),
+                    "flags": tag.frame_flags,
+                    "content": {
+                        "raw": str(tag.content),
+                        "human_readable": mp3utils.formatId3v2(tag.id, tag.content)
+                    }
+                } for tag in id3v2_decoder.id3_frames]
+            } if id3v2_decoder.is_valid else None,
+            "mpeg_frame_data": [frame for frame in mp3_parser.frames],
+            "id3v1.1": {
+                "position": id3v1_offset,
+                "length": 128,
+                "data": {
+                    "title": id3v1_decoder.title,
+                    "artist": id3v1_decoder.artist,
+                    "album": id3v1_decoder.album,
+                    "year": id3v1_decoder.year,
+                    "comment": id3v1_decoder.comment,
+                    "track": id3v1_decoder.track,
+                    "genre": id3v1_decoder.genre
+                }
+            } if id3v1_decoder.is_valid else None
+        },
+    }
+
+    # finish stego signatures
+    global_signatures_dict = {}
+    if json_dict["global_header_info"]["bitrate"]["min"] == json_dict["global_header_info"]["bitrate"]["max"]:
+        global_signatures_dict["mp3stego"] = {}
+        global_signatures_dict["mp3stego"]["mp3stego_constant_bitrate"] = 1
+    for frame in mp3_parser.frames:
+        for sig in frame["stego_signatures"]:
+            tool = str(sig).split("_")[0]
+            if not tool in global_signatures_dict:
+                global_signatures_dict[tool] = {}
+            if not sig in global_signatures_dict[tool]:
+                global_signatures_dict[tool][sig] = 0
+            global_signatures_dict[tool][sig] += 1
+    json_dict["stego_signatures"] = global_signatures_dict
+
+    # build tables
+    print(f"\n############################### file structure ###############################\n")
+    print(f" - file: {json_dict['file']}")
+    print(f" - size: {json_dict['size']} bytes")
+    print(f" - frames: {json_dict['frames']}")
+    print(f" - general structure:\n")
+    tab = Texttable()
+    tab.set_deco(Texttable.HEADER)
+    tab.set_cols_dtype(["t", "i", "i", "f"])
+    tab.set_cols_align(["l", "r", "r", "r"])
+    tab.header(["Identifier", "Position", "Length", "Percentage"])
+    if not json_dict["structure"]["id3v2"] is None:
+        tab.add_row([f"ID3v{id3v2_decoder.version}", 0, parsing_offset, round((parsing_offset/len(hex_data)) * 100, 3)])
+    tab.add_row(["MPEG frames", parsing_offset, id3v1_offset-parsing_offset, round(((id3v1_offset-parsing_offset)/len(hex_data)) * 100, 3)])
+    if not json_dict["structure"]["id3v1.1"] is None:
+        tab.add_row(["ID3v1.1", id3v1_offset, 128, round((128/len(hex_data)) * 100, 3)])
+    [print(f"   {l}") for l in tab.draw().split("\n")]
+
+    print(f"\n########################## global frame header info ##########################\n")
+    tab = Texttable()
+    tab.set_deco(Texttable.HEADER)
+    tab.set_cols_dtype(["t", "t"])
+    tab.set_cols_align(["l", "l"])
+    ghi = json_dict['global_header_info']
+    tab.add_rows([
+        ["Metric", "Value(s)"],
+        ["frame length", f"{round(ghi['length']['min'], 3)}/{round(ghi['length']['avg'], 3)}/{round(ghi['length']['max'], 3)}"],
+        ["samples per frame", f"{round(ghi['samples']['avg'], 3)}"],
+        ["mpeg version", f"{mp3utils.key_max(ghi['version'])} ({round((ghi['version'][mp3utils.key_max(ghi['version'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["mpeg layer", f"{mp3utils.key_max(ghi['layer'])} ({round((ghi['layer'][mp3utils.key_max(ghi['layer'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["crc", f"{'Yes' if mp3utils.key_max(ghi['crc']) == 0 else 'No'} ({round((ghi['crc'][mp3utils.key_max(ghi['crc'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["bitrate", f"{round(ghi['bitrate']['min'], 3)}/{round(ghi['bitrate']['avg'], 3)}/{round(ghi['bitrate']['max'], 3)} ({'CBR' if ghi['bitrate']['min'] == ghi['bitrate']['max'] else 'VBR'})"],
+        ["sample rate", f"{round(ghi['samplerate']['min'], 3)}/{round(ghi['samplerate']['avg'], 3)}/{round(ghi['samplerate']['max'], 3)}"],
+        ["padding", f"{'Yes' if mp3utils.key_max(ghi['padding']) == 1 else 'No'} ({round((ghi['padding'][mp3utils.key_max(ghi['padding'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["private", f"{'Yes' if mp3utils.key_max(ghi['private']) == 1 else 'No'} ({round((ghi['private'][mp3utils.key_max(ghi['private'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["channel mode", f"{mp3utils.key_max(ghi['mode']).split('.')[1]} ({round((ghi['mode'][mp3utils.key_max(ghi['mode'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["mode extension", f"{mp3utils.key_max(ghi['modeExt']).split('.')[1]} ({round((ghi['modeExt'][mp3utils.key_max(ghi['modeExt'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["copyright", f"{'Yes' if mp3utils.key_max(ghi['copyright']) == 1 else 'No'} ({round((ghi['copyright'][mp3utils.key_max(ghi['copyright'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["original", f"{'Yes' if mp3utils.key_max(ghi['original']) == 1 else 'No'} ({round((ghi['original'][mp3utils.key_max(ghi['original'])] / json_dict['frames']) * 100, 3)}%)"],
+        ["emphasis", f"{mp3utils.key_max(ghi['emphasis']).split('.')[1]} ({round((ghi['emphasis'][mp3utils.key_max(ghi['emphasis'])] / json_dict['frames']) * 100, 3)}%)"],
+    ])
+    [print(f"   {l}") for l in tab.draw().split("\n")]
+    print(f"\n##############################################################################\n")
+    if not OUTPUT_PATH is None:
+        print(f"Saving JSON output to '{OUTPUT_PATH}'...")
+        with open(OUTPUT_PATH, "w") as f:
+            json.dump(json_dict, f)
+    print(f"Done!")
+sys.exit(0)
