@@ -61,8 +61,15 @@ class MP3Parser:
             self.__init_curr_header()
             if self.__valid:
                 self.__init_curr_frame()
+                __encoder = None
 
                 __main_data_raw = bytes(self.__buffer[self.__curr_frame.side_info.side_info_length + 4:self.__curr_frame.frame_size])
+                if __main_data_raw[0:4] == b"Xing":
+                    __encoder = "Xing"
+                if __main_data_raw[0:4] == b"Info":
+                    print("found main data info header")
+                if __main_data_raw[0:4] == b"LAME":
+                    __encoder = "LAME"
 
                 __stego_signatures = {}
                 if self.__offset + self.__curr_frame.frame_size > self.__file_length:
@@ -127,7 +134,8 @@ class MP3Parser:
                     "main_data": {
                         "position": self.__offset + 4 + self.__curr_frame.side_info.side_info_length,
                         "length": self.__curr_frame.frame_size - self.__curr_frame.side_info.side_info_length - 4,
-                        "raw": str(__main_data_raw) if flag_data else None
+                        "raw": str(__main_data_raw) if flag_data else None,
+                        "encoder": __encoder
                     },
                     "stego_signatures": __stego_signatures
                 })

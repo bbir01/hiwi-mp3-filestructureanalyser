@@ -83,17 +83,21 @@ with open(INPUT_PATH, "rb") as f:
         mp3_parser: MP3Parser = MP3Parser(hex_data, parsing_offset)
         parsed_frames = mp3_parser.parse_file(pbar, SWITCH_DATA)
         print(f"{parsed_frames} mpeg frames parsed")
-
-        id3v1_offset = mp3_parser.frames[-1]["position"] + mp3_parser.frames[-1]["length"]
-        id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:])
-        if id3v1_decoder.is_valid:
-            print(f"found {128} bytes ID3v1 data")
-            pbar(128, skipped=True)
+        if parsed_frames > 0:
+            id3v1_offset = mp3_parser.frames[-1]["position"] + mp3_parser.frames[-1]["length"]
+            id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:])
+            if id3v1_decoder.is_valid:
+                print(f"found {128} bytes ID3v1 data")
+                pbar(128, skipped=True)
+        else:
+            print(f"ERROR: Could parse any MPEG frames, sync word not found at expected position!")
+            sys.exit(1)
 
     json_dict = {
         "file": INPUT_PATH.name,
         "size": len(hex_data),
         "frames": parsed_frames,
+        "encoder": mp3_parser.frames[0]["main_data"]["encoder"],
         "global_header_info": {
             "length": mp3utils.default_statistics([frame["length"] for frame in mp3_parser.frames]),
             "samples": mp3utils.default_statistics([frame["samples"] for frame in mp3_parser.frames]),
@@ -164,6 +168,7 @@ with open(INPUT_PATH, "rb") as f:
     print(f" - file: {json_dict['file']}")
     print(f" - size: {json_dict['size']} bytes")
     print(f" - frames: {json_dict['frames']}")
+    print(f" - encoder: {'Unknown' if json_dict['encoder'] is None else json_dict['encoder']}")
     print(f" - general structure:\n")
     tab = Texttable()
     tab.set_deco(Texttable.HEADER)
