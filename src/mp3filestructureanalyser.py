@@ -76,9 +76,21 @@ if SWITCH_RECONSTRUCT:
         mp3_stream: bytes = b""
 
         json_dict = json.loads(f.read())
-        #id3v2 = json_dict["structure"]["id3v2"]
+        id3v2 = json_dict["structure"]["id3v2"]
         frame_data = json_dict["structure"]["mpeg_frame_data"]
-        #id3v1 = json_dict["structure"]["id3v1.1"]
+        id3v1 = json_dict["structure"]["id3v1.1"]
+
+        if id3v2 is not None:
+            if "raw" not in id3v2["data"]:
+                print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
+                sys.exit(1)
+            mp3_stream += ast.literal_eval(id3v2["data"]["raw"])
+
+            for id3tag in id3v2["tags"]:
+                mp3_stream += ast.literal_eval(id3tag["data"]["raw"])
+            
+            mp3_stream += ast.literal_eval(id3v2["data"]["raw_padding"])
+
 
         for frame in frame_data:
             if frame["main_data"]["raw"] is None:
@@ -93,6 +105,9 @@ if SWITCH_RECONSTRUCT:
             mp3_stream += side_info
             mp3_stream += main_data
 
+        if id3v1 is not None:
+            mp3_stream += ast.literal_eval(id3v1["data"]["raw"])
+
         print(f"\n##############################################################################\n")
         if not OUTPUT_PATH is None:
             print(f"Saving MP3 output stream to '{OUTPUT_PATH}'...")
@@ -105,7 +120,7 @@ else:
         hex_data: list = [c for c in f.read()]
 
         with alive_bar(len(hex_data), title="Analyzing MP3", length=25) as pbar:
-            id3v2_decoder: ID3 = ID3(hex_data)
+            id3v2_decoder: ID3 = ID3(hex_data, SWITCH_DATA)
             parsing_offset = 0
             if id3v2_decoder.is_valid:
                 parsing_offset = id3v2_decoder.offset
@@ -119,7 +134,7 @@ else:
             print(f"{parsed_frames} mpeg frames parsed")
             if parsed_frames > 0:
                 id3v1_offset = mp3_parser.frames[-1]["position"] + mp3_parser.frames[-1]["length"]
-                id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:])
+                id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:], SWITCH_DATA)
                 if id3v1_decoder.is_valid:
                     print(f"found {128} bytes ID3v1 data")
                     pbar(128, skipped=True)
@@ -150,34 +165,22 @@ else:
             },
             "structure": {
                 "id3v2": {
-                    "version": id3v2_decoder.version,
                     "length": id3v2_decoder.offset,
-                    "flags": id3v2_decoder.id3_flags,
+                    "data": id3v2_decoder.json_dict,
                     "tags": [{
                         "id": tag.id,
                         "position": tag.position,
                         "payload": tag.position + 10,
                         "length": len(tag.content),
                         "flags": tag.frame_flags,
-                        "content": {
-                            "raw": str(tag.content),
-                            "human_readable": mp3utils.formatId3v2(tag.id, tag.content)
-                        }
+                        "data": tag.json_dict
                     } for tag in id3v2_decoder.id3_frames]
                 } if id3v2_decoder.is_valid else None,
                 "mpeg_frame_data": [frame for frame in mp3_parser.frames],
                 "id3v1.1": {
                     "position": id3v1_offset,
                     "length": 128,
-                    "data": {
-                        "title": id3v1_decoder.title,
-                        "artist": id3v1_decoder.artist,
-                        "album": id3v1_decoder.album,
-                        "year": id3v1_decoder.year,
-                        "comment": id3v1_decoder.comment,
-                        "track": id3v1_decoder.track,
-                        "genre": id3v1_decoder.genre
-                    }
+                    "data": id3v1_decoder.json_dict
                 } if id3v1_decoder.is_valid else None
             },
         }

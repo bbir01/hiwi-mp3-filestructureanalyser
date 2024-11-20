@@ -44,12 +44,13 @@ class ID3Frame:
     :type content: bytes
     """
 
-    def __init__(self, frame_id: list, position: int, flags: int, content: bytes):
+    def __init__(self, frame_id: list, position: int, flags: int, content: bytes, raw: bytes | None):
         self.__frame_id: list = frame_id
         self.__position = position
         self.__content: bytes = content
         self.__frame_flags: list = []
         self.__set_flags(flags)
+        self.__raw = raw
 
     def __set_flags(self, flags: int):
         for bit_num in range(3):
@@ -69,6 +70,10 @@ class ID3Frame:
         return ''.join(chrs)
 
     @property
+    def length(self):
+        return 10 + len(self.__content)
+
+    @property
     def position(self):
         return self.__position
 
@@ -80,13 +85,26 @@ class ID3Frame:
             return self.__content
 
     @property
+    def raw(self):
+        return self.__raw
+
+    @property
     def frame_flags(self):
         flags = []
         for i, flag in enumerate(self.__frame_flags):
             if flag:
                 flags.append(ID3FrameFlags(i).flag)
         return flags
-
+    
+    @property
+    def json_dict(self):
+        d: dict = {
+            "human_readable": mp3utils.formatId3v2(self.id, self.content)
+        }
+        if self.raw is not None:
+            d["content"] = str(self.content),
+            d["raw"] = str(self.raw)
+        return d
 
 class ID3:
     """
@@ -98,7 +116,7 @@ class ID3:
     :type buffer: list
     """
 
-    def __init__(self, buffer: list):
+    def __init__(self, buffer: list, flag_data: bool):
         # Declarations
         self.__buffer: list = buffer
         self.__offset: int
@@ -108,8 +126,10 @@ class ID3:
         self.__id3_flags: list = [False, False, False, False]
         self.__extended_header_size: int
         self.__id3_frames: list = []
+        self.__flag_data: bool = flag_data
 
         if chr(buffer[0]) == 'I' and chr(buffer[1]) == 'D' and chr(buffer[2]) == '3':
+            self.__raw_header: bytes = bytes(buffer[0:10]) if flag_data else None
             self.__set_version(self.__buffer[3], self.__buffer[4])
             if self.__set_flags(self.__buffer[5]):
                 self.__valid: bool = True
@@ -171,7 +191,7 @@ class ID3:
                 i += 2
                 frame_content = bytes(self.__buffer[start + i: start + i + field_size])
                 i += field_size
-                self.__id3_frames.append(ID3Frame(frame_id, tag_position, frame_flags, frame_content))
+                self.__id3_frames.append(ID3Frame(frame_id, tag_position, frame_flags, frame_content, bytes(self.__buffer[tag_position:tag_position+10+len(frame_content)]) if self.__flag_data else None))
 
     @property
     def offset(self):
@@ -201,8 +221,23 @@ class ID3:
     def id3_frames(self):
         return self.__id3_frames
 
+    @property
+    def raw_header(self) -> bytes | None:
+        return self.__raw_header
+    @property
+    def json_dict(self):
+        d: dict = {
+            "version": self.version,
+            "flags": self.id3_flags
+        }
+        if self.raw_header is not None:
+            d["raw"] = str(self.raw_header)
+            d["raw_padding"] = str(bytes(self.__buffer[self.id3_frames[-1].position + self.id3_frames[-1].length:self.offset]))
+
+        return d
+
 class ID3v1:
-    def __init__(self, buffer: list):
+    def __init__(self, buffer: list, flag_data: bool):
         # Declarations
         self.__buffer: list = buffer
         self.__is_valid = len(buffer) >= 128 and bytes(buffer[0:3]) == b"TAG"
@@ -215,6 +250,7 @@ class ID3v1:
             self.__comment = tgBytes[97:125].rstrip(b"\x00\x20").decode(errors = "ignore")
             self.__track = None if tgBytes[125:127] == b"\x00\x00" else ord(tgBytes[126:127])
             self.__genre = mp3utils.matchId3v1genre(tgBytes[127:128])
+            self.__raw: bytes = tgBytes if flag_data else None
     @property
     def is_valid(self):
         return self.__is_valid
@@ -239,3 +275,20 @@ class ID3v1:
     @property
     def genre(self) -> str:
         return self.__genre
+    @property
+    def raw(self) -> bytes | None:
+        return self.__raw
+    @property
+    def json_dict(self) -> dict:
+        d: dict = {
+            "title": self.title,
+            "artist": self.artist,
+            "album": self.album,
+            "year": self.year,
+            "comment": self.comment,
+            "track": self.track,
+            "genre": self.genre
+        }
+        if self.raw is not None:
+            d["raw"] = str(self.raw)
+        return d
