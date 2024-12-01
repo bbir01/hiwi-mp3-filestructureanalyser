@@ -44,13 +44,14 @@ class ID3Frame:
     :type content: bytes
     """
 
-    def __init__(self, frame_id: list, position: int, flags: int, content: bytes, raw: bytes | None):
+    def __init__(self, frame_id: list, position: int, flags: int, content: bytes, raw: bytes | None, flag_hex: bool):
         self.__frame_id: list = frame_id
         self.__position = position
         self.__content: bytes = content
         self.__frame_flags: list = []
         self.__set_flags(flags)
         self.__raw = raw
+        self.__flag_hex: bool = flag_hex
 
     def __set_flags(self, flags: int):
         for bit_num in range(3):
@@ -86,6 +87,8 @@ class ID3Frame:
 
     @property
     def raw(self):
+        if self.__flag_hex and self.__raw is not None:
+            return self.__raw.hex()
         return self.__raw
 
     @property
@@ -116,7 +119,7 @@ class ID3:
     :type buffer: list
     """
 
-    def __init__(self, buffer: list, flag_data: bool):
+    def __init__(self, buffer: list, flag_data: bool, flag_hex: bool):
         # Declarations
         self.__buffer: list = buffer
         self.__offset: int
@@ -127,6 +130,7 @@ class ID3:
         self.__extended_header_size: int
         self.__id3_frames: list = []
         self.__flag_data: bool = flag_data
+        self.__flag_hex: bool = flag_hex
 
         if chr(buffer[0]) == 'I' and chr(buffer[1]) == 'D' and chr(buffer[2]) == '3':
             self.__raw_header: bytes = bytes(buffer[0:10]) if flag_data else None
@@ -191,7 +195,7 @@ class ID3:
                 i += 2
                 frame_content = bytes(self.__buffer[start + i: start + i + field_size])
                 i += field_size
-                self.__id3_frames.append(ID3Frame(frame_id, tag_position, frame_flags, frame_content, bytes(self.__buffer[tag_position:tag_position+10+len(frame_content)]) if self.__flag_data else None))
+                self.__id3_frames.append(ID3Frame(frame_id, tag_position, frame_flags, frame_content, bytes(self.__buffer[tag_position:tag_position+10+len(frame_content)]) if self.__flag_data else None, self.__flag_hex))
 
     @property
     def offset(self):
@@ -231,13 +235,14 @@ class ID3:
             "flags": self.id3_flags
         }
         if self.raw_header is not None:
-            d["raw"] = str(self.raw_header)
-            d["raw_padding"] = str(bytes(self.__buffer[self.id3_frames[-1].position + self.id3_frames[-1].length:self.offset]))
+            padding: bytes = bytes(self.__buffer[self.id3_frames[-1].position + self.id3_frames[-1].length:self.offset])
+            d["raw"] = self.raw_header.hex() if self.__flag_hex else str(self.raw_header)
+            d["raw_padding"] = padding.hex() if self.__flag_hex else str(padding)
 
         return d
 
 class ID3v1:
-    def __init__(self, buffer: list, flag_data: bool):
+    def __init__(self, buffer: list, flag_data: bool, flag_hex: bool):
         # Declarations
         self.__buffer: list = buffer
         self.__is_valid = len(buffer) >= 128 and bytes(buffer[0:3]) == b"TAG"
@@ -251,6 +256,7 @@ class ID3v1:
             self.__track = None if tgBytes[125:127] == b"\x00\x00" else ord(tgBytes[126:127])
             self.__genre = mp3utils.matchId3v1genre(tgBytes[127:128])
             self.__raw: bytes = tgBytes if flag_data else None
+        self.__flag_hex: bool = flag_hex
     @property
     def is_valid(self):
         return self.__is_valid
@@ -290,5 +296,5 @@ class ID3v1:
             "genre": self.genre
         }
         if self.raw is not None:
-            d["raw"] = str(self.raw)
+            d["raw"] = self.raw.hex() if self.__flag_hex else str(self.raw)
         return d

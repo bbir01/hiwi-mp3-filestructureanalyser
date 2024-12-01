@@ -42,6 +42,7 @@ parser.add_argument("-o", "--output", type=str, default=None, help="output will 
 parser.add_argument("-d", "--data", action='store_true', help="include mpeg frame data in output json")
 parser.add_argument("-f", "--force", action='store_true', help="allow overwriting of existing output path")
 parser.add_argument("-r", "--reconstruct", action='store_true', help="restore mp3 file from JSON export (given JSON file must have been generated using --data option)")
+parser.add_argument("--hex", action='store_true', help="store binary data as hex")
 
 #TODO:
 # http://www.mp3-tech.org/programmer/docs/mp3_theory.pdf
@@ -55,12 +56,13 @@ OUTPUT_PATH = Path(args.output).resolve() if not args.output is None else None
 SWITCH_DATA = args.data
 SWITCH_FORCE = args.force
 SWITCH_RECONSTRUCT = args.reconstruct
+SWITCH_HXDATA = args.hex
 
 print(f"##############################################################################")
 print(f"#                          MP3FileStructureAnalyzer                          #")
 print(f"##############################################################################")
 
-print(f"\n  INPUT_PATH = {INPUT_PATH}\n  OUTPUT_PATH = {OUTPUT_PATH}\n  SWITCH_DATA = {'On' if SWITCH_DATA else 'Off'}\n  SWITCH_FORCE = {'On' if SWITCH_FORCE else 'Off'}\n  SWITCH_RECONSTRUCT = {'On' if SWITCH_RECONSTRUCT else 'Off'}\n")
+print(f"\n  INPUT_PATH = {INPUT_PATH}\n  OUTPUT_PATH = {OUTPUT_PATH}\n  SWITCH_DATA = {'On' if SWITCH_DATA else 'Off'}\n  SWITCH_FORCE = {'On' if SWITCH_FORCE else 'Off'}\n  SWITCH_RECONSTRUCT = {'On' if SWITCH_RECONSTRUCT else 'Off'}\n  SWITCH_HXDATA = {'On' if SWITCH_HXDATA else 'Off'}\n")
 
 if not INPUT_PATH.exists():
     print(f"ERROR: Could not find input file '{INPUT_PATH}'!")
@@ -84,29 +86,32 @@ if SWITCH_RECONSTRUCT:
             if "raw" not in id3v2["data"]:
                 print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
                 sys.exit(1)
-            mp3_stream += ast.literal_eval(id3v2["data"]["raw"])
+            conv_f = ast.literal_eval if str(id3v2["data"]["raw"])[0:2] == "b'" or str(id3v2["data"]["raw"])[0:2] == "b\"" else bytes.fromhex
+
+            mp3_stream += conv_f(id3v2["data"]["raw"])
 
             for id3tag in id3v2["tags"]:
-                mp3_stream += ast.literal_eval(id3tag["data"]["raw"])
-            
-            mp3_stream += ast.literal_eval(id3v2["data"]["raw_padding"])
+                mp3_stream += conv_f(id3tag["data"]["raw"])
+
+            mp3_stream += conv_f(id3v2["data"]["raw_padding"])
 
 
         for frame in frame_data:
             if frame["main_data"]["raw"] is None:
                 print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
                 sys.exit(1)
+            conv_f = ast.literal_eval if str(frame["main_data"]["raw"])[0:2] == "b'" or str(frame["main_data"]["raw"])[0:2] == "b\"" else bytes.fromhex
 
             header = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["header"]["bitstring"].split(" ")])
             side_info = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["side_info"]["bitstring"].split(" ")])
-            main_data = ast.literal_eval(frame["main_data"]["raw"])
+            main_data = conv_f(frame["main_data"]["raw"])
 
             mp3_stream += header
             mp3_stream += side_info
             mp3_stream += main_data
 
         if id3v1 is not None:
-            mp3_stream += ast.literal_eval(id3v1["data"]["raw"])
+            mp3_stream += conv_f(id3v1["data"]["raw"])
 
         print(f"\n##############################################################################\n")
         if not OUTPUT_PATH is None:
@@ -120,7 +125,7 @@ else:
         hex_data: list = [c for c in f.read()]
 
         with alive_bar(len(hex_data), title="Analyzing MP3", length=25) as pbar:
-            id3v2_decoder: ID3 = ID3(hex_data, SWITCH_DATA)
+            id3v2_decoder: ID3 = ID3(hex_data, SWITCH_DATA, SWITCH_HXDATA)
             parsing_offset = 0
             if id3v2_decoder.is_valid:
                 parsing_offset = id3v2_decoder.offset
@@ -130,11 +135,11 @@ else:
 
             print(f"mpeg data")
             mp3_parser: MP3Parser = MP3Parser(hex_data, parsing_offset)
-            parsed_frames = mp3_parser.parse_file(pbar, SWITCH_DATA)
+            parsed_frames = mp3_parser.parse_file(pbar, SWITCH_DATA, SWITCH_HXDATA)
             print(f"{parsed_frames} mpeg frames parsed")
             if parsed_frames > 0:
                 id3v1_offset = mp3_parser.frames[-1]["position"] + mp3_parser.frames[-1]["length"]
-                id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:], SWITCH_DATA)
+                id3v1_decoder: ID3v1 = ID3v1(hex_data[id3v1_offset:], SWITCH_DATA, SWITCH_HXDATA)
                 if id3v1_decoder.is_valid:
                     print(f"found {128} bytes ID3v1 data")
                     pbar(128, skipped=True)

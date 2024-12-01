@@ -46,7 +46,7 @@ class MP3Parser:
     def __init_curr_frame(self):
         self.__curr_frame.init_frame_params(self.__buffer, self.__file_data, self.__offset)
 
-    def parse_file(self, pbar, flag_data) -> int:
+    def parse_file(self, pbar, flag_data, flag_hex) -> int:
         """
         decoding the mp3 file, frame by frame and saves the final pcm data.
 
@@ -134,7 +134,7 @@ class MP3Parser:
                     "main_data": {
                         "position": self.__offset + 4 + self.__curr_frame.side_info.side_info_length,
                         "length": self.__curr_frame.frame_size - self.__curr_frame.side_info.side_info_length - 4,
-                        "raw": str(__main_data_raw) if flag_data else None,
+                        "raw": (__main_data_raw.hex() if flag_hex else str(__main_data_raw)) if flag_data else None,
                         "encoder": __encoder
                     },
                     "stego_signatures": __stego_signatures
