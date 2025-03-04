@@ -24,6 +24,7 @@ import ast
 import json
 from functools import reduce
 from pathlib import Path
+import random
 import sys
 
 from alive_progress import alive_bar
@@ -72,7 +73,6 @@ if (not OUTPUT_PATH is None) and OUTPUT_PATH.exists() and (not SWITCH_FORCE):
     print(f"ERROR: Output file '{OUTPUT_PATH}' does already exist!")
     sys.exit(1)
 
-
 if SWITCH_RECONSTRUCT:
     with open(INPUT_PATH, "r") as f:
         mp3_stream: bytes = b""
@@ -96,19 +96,24 @@ if SWITCH_RECONSTRUCT:
             mp3_stream += conv_f(id3v2["data"]["raw_padding"])
 
 
-        for frame in frame_data:
-            if frame["main_data"]["raw"] is None:
-                print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
-                sys.exit(1)
-            conv_f = ast.literal_eval if str(frame["main_data"]["raw"])[0:2] == "b'" or str(frame["main_data"]["raw"])[0:2] == "b\"" else bytes.fromhex
+        for i, frame in enumerate(frame_data):
+            if "raw" in frame:
+                conv_f = ast.literal_eval if str(frame["raw"])[0:2] == "b'" or str(frame["raw"])[0:2] == "b\"" else bytes.fromhex
 
-            header = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["header"]["bitstring"].split(" ")])
-            side_info = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["side_info"]["bitstring"].split(" ")])
-            main_data = conv_f(frame["main_data"]["raw"])
+                mp3_stream += conv_f(frame["raw"])
+            else:
+                if frame["main_data"]["raw"] is None:
+                    print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
+                    sys.exit(1)
+                conv_f = ast.literal_eval if str(frame["main_data"]["raw"])[0:2] == "b'" or str(frame["main_data"]["raw"])[0:2] == "b\"" else bytes.fromhex
 
-            mp3_stream += header
-            mp3_stream += side_info
-            mp3_stream += main_data
+                header = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["header"]["bitstring"].split(" ")])
+                side_info = b"".join([int(bytestr, 2).to_bytes(1, "big") for bytestr in frame["side_info"]["bitstring"].split(" ")])
+                main_data = conv_f(frame["main_data"]["raw"])
+
+                mp3_stream += header
+                mp3_stream += side_info
+                mp3_stream += main_data
 
         if id3v1 is not None:
             mp3_stream += conv_f(id3v1["data"]["raw"])
@@ -154,19 +159,19 @@ else:
             "encoder": mp3_parser.frames[0]["main_data"]["encoder"],
             "global_header_info": {
                 "length": mp3utils.default_statistics([frame["length"] for frame in mp3_parser.frames]),
-                "samples": mp3utils.default_statistics([frame["samples"] for frame in mp3_parser.frames]),
-                "version": mp3utils.default_categorical([frame["header"]["version"] for frame in mp3_parser.frames], [1, 2, 2.5]),
-                "layer": mp3utils.default_categorical([frame["header"]["layer"] for frame in mp3_parser.frames], [1, 2, 3]),
-                "crc": mp3utils.default_categorical([frame["header"]["crc"] for frame in mp3_parser.frames], [0, 1]),
-                "bitrate": mp3utils.default_statistics([frame["header"]["bitrate"] for frame in mp3_parser.frames]),
-                "samplerate": mp3utils.default_statistics([frame["header"]["samplerate"] for frame in mp3_parser.frames]),
-                "padding": mp3utils.default_categorical([frame["header"]["padding"] for frame in mp3_parser.frames], [0, 1]),
-                "private": mp3utils.default_categorical([frame["header"]["private"] for frame in mp3_parser.frames], [0, 1]),
-                "mode": mp3utils.default_categorical([frame["header"]["mode"] for frame in mp3_parser.frames], ["ChannelMode.Stereo", "ChannelMode.JointStereo", "ChannelMode.DualChannel", "ChannelMode.Mono"]),
-                "modeExt": mp3utils.default_categorical([frame["header"]["modeExt"] for frame in mp3_parser.frames], ["ModeExtension.IntensityOffMSOff", "ModeExtension.IntensityOnMSOff", "ModeExtension.IntensityOffMSOn", "ModeExtension.IntensityOnMSOn", "ModeExtension.NONE"]),
-                "copyright": mp3utils.default_categorical([frame["header"]["copyright"] for frame in mp3_parser.frames], [0, 1]),
-                "original": mp3utils.default_categorical([frame["header"]["original"] for frame in mp3_parser.frames], [0, 1]),
-                "emphasis": mp3utils.default_categorical([frame["header"]["emphasis"] for frame in mp3_parser.frames], ["Emphasis.NONE", "Emphasis.MS5015", "Emphasis.Reserved", "Emphasis.CCITJ17"])
+                "samples": mp3utils.default_statistics([frame["samples"] for frame in mp3_parser.frames if "samples" in frame]),
+                "version": mp3utils.default_categorical([frame["header"]["version"] for frame in mp3_parser.frames if "header" in frame], [1, 2, 2.5]),
+                "layer": mp3utils.default_categorical([frame["header"]["layer"] for frame in mp3_parser.frames if "header" in frame], [1, 2, 3]),
+                "crc": mp3utils.default_categorical([frame["header"]["crc"] for frame in mp3_parser.frames if "header" in frame], [0, 1]),
+                "bitrate": mp3utils.default_statistics([frame["header"]["bitrate"] for frame in mp3_parser.frames if "header" in frame]),
+                "samplerate": mp3utils.default_statistics([frame["header"]["samplerate"] for frame in mp3_parser.frames if "header" in frame]),
+                "padding": mp3utils.default_categorical([frame["header"]["padding"] for frame in mp3_parser.frames if "header" in frame], [0, 1]),
+                "private": mp3utils.default_categorical([frame["header"]["private"] for frame in mp3_parser.frames if "header" in frame], [0, 1]),
+                "mode": mp3utils.default_categorical([frame["header"]["mode"] for frame in mp3_parser.frames if "header" in frame], ["ChannelMode.Stereo", "ChannelMode.JointStereo", "ChannelMode.DualChannel", "ChannelMode.Mono"]),
+                "modeExt": mp3utils.default_categorical([frame["header"]["modeExt"] for frame in mp3_parser.frames if "header" in frame], ["ModeExtension.IntensityOffMSOff", "ModeExtension.IntensityOnMSOff", "ModeExtension.IntensityOffMSOn", "ModeExtension.IntensityOnMSOn", "ModeExtension.NONE"]),
+                "copyright": mp3utils.default_categorical([frame["header"]["copyright"] for frame in mp3_parser.frames if "header" in frame], [0, 1]),
+                "original": mp3utils.default_categorical([frame["header"]["original"] for frame in mp3_parser.frames if "header" in frame], [0, 1]),
+                "emphasis": mp3utils.default_categorical([frame["header"]["emphasis"] for frame in mp3_parser.frames if "header" in frame], ["Emphasis.NONE", "Emphasis.MS5015", "Emphasis.Reserved", "Emphasis.CCITJ17"])
             },
             "structure": {
                 "id3v2": {
@@ -195,7 +200,7 @@ else:
         if json_dict["global_header_info"]["bitrate"]["min"] == json_dict["global_header_info"]["bitrate"]["max"]:
             global_signatures_dict["mp3stego"] = {}
             global_signatures_dict["mp3stego"]["mp3stego_constant_bitrate"] = 1
-        for frame in mp3_parser.frames:
+        for frame in [f for f in mp3_parser.frames if "stego_signatures" in f]:
             for sig in frame["stego_signatures"]:
                 tool = str(sig).split("_")[0]
                 if not tool in global_signatures_dict:

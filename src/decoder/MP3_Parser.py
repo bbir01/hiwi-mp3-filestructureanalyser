@@ -20,7 +20,6 @@ class MP3Parser:
         # List of integers that contain the file (without ID3) data
         self.__file_data: list = []
         self.__buffer: list = []
-        self.__pcm_data: np.array = np.array([])
         self.__frames: np.array = np.array([])
         self.__file_length: int = 0
         # self.__file_path = file_path
@@ -54,7 +53,6 @@ class MP3Parser:
         :rtype: int
         """
         frames_dict = []
-        pcm_data = []
         num_of_parsed_frames = 0
 
         while self.__valid and self.__file_length > self.__offset + HEADER_SIZE:
@@ -146,9 +144,21 @@ class MP3Parser:
                 self.__buffer = self.__file_data[self.__offset:min(len(self.__file_data), self.__offset + 6912)]
 
                 pbar(self.__curr_frame.frame_size, skipped=True)
-            pcm_data.extend(list(self.__curr_frame.pcm.copy()))
+            else:
+                next_sw = bytes(self.__buffer).find(b"\xff", 1)
+                if next_sw > 0:
+                    awkward_data = bytes(self.__file_data[self.__offset:self.__offset+next_sw])
+                    print(f"found {next_sw} bytes of awkward data behind frame {num_of_parsed_frames}")
+                    frames_dict.append({
+                        "position": self.__offset,
+                        "length": next_sw,
+                        "raw": awkward_data.hex() if flag_hex else str(awkward_data)
+                    })
+                    self.__offset += next_sw
+                    self.__buffer = self.__file_data[self.__offset:min(len(self.__file_data), self.__offset + 6912)]
+                    self.__valid = True
+                    pbar(next_sw, skipped=True)
 
-        self.__pcm_data = np.array(pcm_data)
         self.__frames = np.array(frames_dict)
 
         return num_of_parsed_frames
