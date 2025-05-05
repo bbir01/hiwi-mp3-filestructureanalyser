@@ -1,8 +1,4 @@
-FROM ubuntu:22.04
-
-RUN apt-get update
-RUN apt-get install python3.10 python3-pip -y
-RUN apt-get clean
+FROM python:3.10-slim
 
 RUN pip install numpy numba alive-progress texttable
 
