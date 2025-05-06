@@ -257,6 +257,6 @@ else:
         if not OUTPUT_PATH is None:
             print(f"Saving JSON output to '{OUTPUT_PATH}'...")
             with open(OUTPUT_PATH, "w") as f:
-                json.dump(json_dict, f)
+                json.dump(json_dict, f, indent=2)
     print(f"Done!")
 sys.exit(0)
