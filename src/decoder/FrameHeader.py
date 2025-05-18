@@ -59,7 +59,7 @@ class FrameHeader:
         """
         Unpack the MP3 header.
 
-        :param buffer: buffer that contains the mp3 file bytes, starts with the first bytes of teh header.
+        :param buffer: buffer that contains the mp3 file bytes, starts with the first bytes of the header.
         """
         self.__buffer = buffer
         self.__set_mpeg_version()
@@ -240,11 +240,11 @@ class FrameHeader:
     @property
     def private(self):
         return self.__private
-    
+
     @property
     def copyright(self):
         return self.__copyright
-    
+
     @property
     def original(self):
         return self.__original

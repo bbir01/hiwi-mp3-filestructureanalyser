@@ -5,7 +5,7 @@ from decoder.util import *
 
 class FrameSideInformation:
     """
-    The frame side information class, contains all the information of teh side information of a frame in mp3 file.
+    The frame side information class, contains all the information of the side information of a frame in mp3 file.
     Side information contains info relevant to decode main data.
     """
 
@@ -147,11 +147,11 @@ class FrameSideInformation:
     @property
     def main_data_begin(self):
         return self.__main_data_begin
-    
+
     @property
     def side_info_length(self):
         return self.__side_info_length
-    
+
     @property
     def private_bits(self):
         return self.__private_bits

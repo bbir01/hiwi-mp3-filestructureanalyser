@@ -43,7 +43,7 @@ class Frame:
         starting_side_info_idx = 6 if self.__header.crc == 0 else 4
         #PERF_OVERHAUL: added 32 as limit to speed up performance!
         self.__side_info.set_side_info(self.__buffer[starting_side_info_idx:starting_side_info_idx+32], self.__header)
-        
+
         self.all_huffman_tables.append(self.__get_frame_huffman_tables())
 
     def set_frame_size(self):

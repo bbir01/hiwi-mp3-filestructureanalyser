@@ -98,7 +98,7 @@ class ID3Frame:
             if flag:
                 flags.append(ID3FrameFlags(i).flag)
         return flags
-    
+
     @property
     def json_dict(self):
         d: dict = {
