@@ -55,11 +55,11 @@ def default_statistics(lst: list):
 @staticmethod
 def default_categorical(lst: list, categories: list = None):
     dictionary = {}
-    if not categories is None:
+    if categories is not None:
         for i in categories:
             dictionary[i] = 0
     for i in lst:
-        if not i in dictionary:
+        if i not in dictionary:
             dictionary[i] = 0
         dictionary[i] += 1
     return dictionary
@@ -107,5 +107,5 @@ def matchId3v1genre(genreByte):
         185: 'Neue Deutsche Welle', 186: 'Podcast', 187: 'Indie-Rock', 188: 'G-Funk', 189: 'Dubstep',
         190: 'Garage Rock ', 191: 'Psybient', 255: 'None'
     }
-    
+
     return genre_mapping.get(genre_number, 'Unknown')

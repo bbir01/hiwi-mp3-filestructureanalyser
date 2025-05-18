@@ -22,9 +22,7 @@
 import argparse
 import ast
 import json
-from functools import reduce
 from pathlib import Path
-import random
 import sys
 
 from alive_progress import alive_bar
@@ -53,15 +51,15 @@ parser.add_argument("--hex", action='store_true', help="store binary data as hex
 args = parser.parse_args()
 
 INPUT_PATH = Path(args.input).resolve()
-OUTPUT_PATH = Path(args.output).resolve() if not args.output is None else None
+OUTPUT_PATH = Path(args.output).resolve() if args.output is not None else None
 SWITCH_DATA = args.data
 SWITCH_FORCE = args.force
 SWITCH_RECONSTRUCT = args.reconstruct
 SWITCH_HXDATA = args.hex
 
-print(f"##############################################################################")
-print(f"#                          MP3FileStructureAnalyzer                          #")
-print(f"##############################################################################")
+print("##############################################################################")
+print("#                          MP3FileStructureAnalyzer                          #")
+print("##############################################################################")
 
 print(f"\n  INPUT_PATH = {INPUT_PATH}\n  OUTPUT_PATH = {OUTPUT_PATH}\n  SWITCH_DATA = {'On' if SWITCH_DATA else 'Off'}\n  SWITCH_FORCE = {'On' if SWITCH_FORCE else 'Off'}\n  SWITCH_RECONSTRUCT = {'On' if SWITCH_RECONSTRUCT else 'Off'}\n  SWITCH_HXDATA = {'On' if SWITCH_HXDATA else 'Off'}\n")
 
@@ -69,7 +67,7 @@ if not INPUT_PATH.exists():
     print(f"ERROR: Could not find input file '{INPUT_PATH}'!")
     sys.exit(1)
 
-if (not OUTPUT_PATH is None) and OUTPUT_PATH.exists() and (not SWITCH_FORCE):
+if (OUTPUT_PATH is not None) and OUTPUT_PATH.exists() and (not SWITCH_FORCE):
     print(f"ERROR: Output file '{OUTPUT_PATH}' does already exist!")
     sys.exit(1)
 
@@ -84,7 +82,7 @@ if SWITCH_RECONSTRUCT:
 
         if id3v2 is not None:
             if "raw" not in id3v2["data"]:
-                print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
+                print("ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
                 sys.exit(1)
             conv_f = ast.literal_eval if str(id3v2["data"]["raw"])[0:2] == "b'" or str(id3v2["data"]["raw"])[0:2] == "b\"" else bytes.fromhex
 
@@ -103,7 +101,7 @@ if SWITCH_RECONSTRUCT:
                 mp3_stream += conv_f(frame["raw"])
             else:
                 if frame["main_data"]["raw"] is None:
-                    print(f"ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
+                    print("ERROR: JSON input file does not contain raw data; make sure the given JSON file was generated using --data option!")
                     sys.exit(1)
                 conv_f = ast.literal_eval if str(frame["main_data"]["raw"])[0:2] == "b'" or str(frame["main_data"]["raw"])[0:2] == "b\"" else bytes.fromhex
 
@@ -118,8 +116,8 @@ if SWITCH_RECONSTRUCT:
         if id3v1 is not None:
             mp3_stream += conv_f(id3v1["data"]["raw"])
 
-        print(f"\n##############################################################################\n")
-        if not OUTPUT_PATH is None:
+        print("\n##############################################################################\n")
+        if OUTPUT_PATH is not None:
             print(f"Saving MP3 output stream to '{OUTPUT_PATH}'...")
             with open(OUTPUT_PATH, "wb") as f2:
                 f2.write(mp3_stream)
@@ -138,7 +136,7 @@ else:
                 print(f"found {parsing_offset} bytes ID3v2 data")
                 pbar(parsing_offset, skipped=True)
 
-            print(f"mpeg data")
+            print("mpeg data")
             mp3_parser: MP3Parser = MP3Parser(hex_data, parsing_offset)
             parsed_frames = mp3_parser.parse_file(pbar, SWITCH_DATA, SWITCH_HXDATA)
             print(f"{parsed_frames} mpeg frames parsed")
@@ -149,7 +147,7 @@ else:
                     print(f"found {128} bytes ID3v1 data")
                     pbar(128, skipped=True)
             else:
-                print(f"ERROR: Could parse any MPEG frames, sync word not found at expected position!")
+                print("ERROR: Could parse any MPEG frames, sync word not found at expected position!")
                 sys.exit(1)
 
         json_dict = {
@@ -203,33 +201,33 @@ else:
         for frame in [f for f in mp3_parser.frames if "stego_signatures" in f]:
             for sig in frame["stego_signatures"]:
                 tool = str(sig).split("_")[0]
-                if not tool in global_signatures_dict:
+                if tool not in global_signatures_dict:
                     global_signatures_dict[tool] = {}
-                if not sig in global_signatures_dict[tool]:
+                if sig not in global_signatures_dict[tool]:
                     global_signatures_dict[tool][sig] = 0
                 global_signatures_dict[tool][sig] += 1
         json_dict["stego_signatures"] = global_signatures_dict
 
         # build tables
-        print(f"\n############################### file structure ###############################\n")
+        print("\n############################### file structure ###############################\n")
         print(f" - file: {json_dict['file']}")
         print(f" - size: {json_dict['size']} bytes")
         print(f" - frames: {json_dict['frames']}")
         print(f" - encoder: {'Unknown' if json_dict['encoder'] is None else json_dict['encoder']}")
-        print(f" - general structure:\n")
+        print(" - general structure:\n")
         tab = Texttable()
         tab.set_deco(Texttable.HEADER)
         tab.set_cols_dtype(["t", "i", "i", "f"])
         tab.set_cols_align(["l", "r", "r", "r"])
         tab.header(["Identifier", "Position", "Length", "Percentage"])
-        if not json_dict["structure"]["id3v2"] is None:
+        if json_dict["structure"]["id3v2"] is not None:
             tab.add_row([f"ID3v{id3v2_decoder.version}", 0, parsing_offset, round((parsing_offset/len(hex_data)) * 100, 3)])
         tab.add_row(["MPEG frames", parsing_offset, id3v1_offset-parsing_offset, round(((id3v1_offset-parsing_offset)/len(hex_data)) * 100, 3)])
-        if not json_dict["structure"]["id3v1.1"] is None:
+        if json_dict["structure"]["id3v1.1"] is not None:
             tab.add_row(["ID3v1.1", id3v1_offset, 128, round((128/len(hex_data)) * 100, 3)])
         [print(f"   {l}") for l in tab.draw().split("\n")]
 
-        print(f"\n########################## global frame header info ##########################\n")
+        print("\n########################## global frame header info ##########################\n")
         tab = Texttable()
         tab.set_deco(Texttable.HEADER)
         tab.set_cols_dtype(["t", "t"])
@@ -253,10 +251,10 @@ else:
             ["emphasis", f"{mp3utils.key_max(ghi['emphasis']).split('.')[1]} ({round((ghi['emphasis'][mp3utils.key_max(ghi['emphasis'])] / json_dict['frames']) * 100, 3)}%)"],
         ])
         [print(f"   {l}") for l in tab.draw().split("\n")]
-        print(f"\n##############################################################################\n")
-        if not OUTPUT_PATH is None:
+        print("\n##############################################################################\n")
+        if OUTPUT_PATH is not None:
             print(f"Saving JSON output to '{OUTPUT_PATH}'...")
             with open(OUTPUT_PATH, "w") as f:
                 json.dump(json_dict, f, indent=2)
-    print(f"Done!")
+    print("Done!")
 sys.exit(0)
