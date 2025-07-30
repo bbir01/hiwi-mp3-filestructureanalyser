@@ -12,5 +12,10 @@
 - `./mp3fsa -i io/Sine30s.VBR.mp3 -o io/Sine30s.VBR.mp3.json -d`
 - `./mp3fsa -i io/Sine30s.VBR.mp3.json -o io/Sine30s.VBR.mp3.json.mp3 -r`
 - `md5sum io/Sine30s.VBR*.mp3`
+### Build/Use without Docker
+- when aiming to avoid ussage docker, the tool can be utilized directly within a designated pyhton-venv.
+- for simplictiy a simple bash-script is provided. (supporting the commands: install, run, reconstruct and help)
+    - to view usage information: `bash use_without_docker.sh help`
+    - for cloning and installing use: `bash use_without_docker.sh install myinstalllocation`
 ### Credits
 - MP3 decoder by tomershay100 (https://github.com/tomershay100/mp3-steganography-lib)
