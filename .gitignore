@@ -4,3 +4,5 @@ __pycache__
 
 # macOS Finder artifacts
 .DS_Store
+
+io/embed_test/*.json*

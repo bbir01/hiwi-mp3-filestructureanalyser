@@ -22,7 +22,9 @@
 import argparse
 import ast
 import json
+from functools import reduce
 from pathlib import Path
+import random
 import sys
 
 from alive_progress import alive_bar
@@ -41,6 +43,7 @@ parser.add_argument("-o", "--output", type=str, default=None, help="output will 
 parser.add_argument("-d", "--data", action='store_true', help="include mpeg frame data in output json")
 parser.add_argument("-f", "--force", action='store_true', help="allow overwriting of existing output path")
 parser.add_argument("-r", "--reconstruct", action='store_true', help="restore mp3 file from JSON export (given JSON file must have been generated using --data option)")
+parser.add_argument("-e", "--embed", type=str, default=None, help="hide message between random frames")
 parser.add_argument("--hex", action='store_true', help="store binary data as hex")
 
 #TODO:
@@ -56,6 +59,7 @@ SWITCH_DATA = args.data
 SWITCH_FORCE = args.force
 SWITCH_RECONSTRUCT = args.reconstruct
 SWITCH_HXDATA = args.hex
+EMBED_MESSAGE = args.embed
 
 print("##############################################################################")
 print("#                          MP3FileStructureAnalyzer                          #")
@@ -71,6 +75,9 @@ if (OUTPUT_PATH is not None) and OUTPUT_PATH.exists() and (not SWITCH_FORCE):
     print(f"ERROR: Output file '{OUTPUT_PATH}' does already exist!")
     sys.exit(1)
 
+if EMBED_MESSAGE and not SWITCH_RECONSTRUCT:
+    print(f"WARNING: Embedding can only happen during reconstruction, ignoring!")
+
 if SWITCH_RECONSTRUCT:
     with open(INPUT_PATH, "r") as f:
         mp3_stream: bytes = b""
@@ -79,6 +86,10 @@ if SWITCH_RECONSTRUCT:
         id3v2 = json_dict["structure"]["id3v2"]
         frame_data = json_dict["structure"]["mpeg_frame_data"]
         id3v1 = json_dict["structure"]["id3v1.1"]
+
+        embed_frame: int = random.choice(range(len(frame_data)))
+        if EMBED_MESSAGE:
+            print(f"Going to embed message '{EMBED_MESSAGE}' at frame {embed_frame}.")
 
         if id3v2 is not None:
             if "raw" not in id3v2["data"]:
@@ -112,6 +123,10 @@ if SWITCH_RECONSTRUCT:
                 mp3_stream += header
                 mp3_stream += side_info
                 mp3_stream += main_data
+
+                if EMBED_MESSAGE and embed_frame == i:
+                    mp3_stream += bytes(EMBED_MESSAGE, encoding="utf8")
+                    print(f"Inserted message after frame {i}.")
 
         if id3v1 is not None:
             mp3_stream += conv_f(id3v1["data"]["raw"])

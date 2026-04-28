@@ -8,6 +8,7 @@
 - the (optional) OUTPUT will be a JSON file with a detailed description of the file-structure
 - use `-d` flag to include mpeg frame data in output JSON
 - use `-f` flag to enable overwriting of output path
+- use `-e` option together with `-r` to create random frame insertions, see `embed_test.sh` for an example; when running an analysis on such an embedding, you should see something like `on 43885: found 36 bytes of awkward data behind frame 70`
 ### Example
 - `./mp3fsa -i io/Sine30s.VBR.mp3 -o io/Sine30s.VBR.mp3.json -d`
 - `./mp3fsa -i io/Sine30s.VBR.mp3.json -o io/Sine30s.VBR.mp3.json.mp3 -r`
