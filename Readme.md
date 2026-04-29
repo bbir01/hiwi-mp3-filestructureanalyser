@@ -20,3 +20,4 @@
     - for cloning and installing use: `bash use_without_docker.sh install myinstalllocation`
 ### Credits
 - MP3 decoder by tomershay100 (https://github.com/tomershay100/mp3-steganography-lib)
+- related repository on sourceforge: https://sourceforge.net/projects/mp3filestructureanalyser
