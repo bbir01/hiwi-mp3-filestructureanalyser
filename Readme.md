@@ -1,3 +1,5 @@
+# MP3 FileStructureAnalyser
+small command line tool written in Python that analyses the file structure (ID3 and frame headers) of MP3 files and projects the structure into a JSON object; this projection is 100% integrity-preserving and allows reconstruction (optional with random-placed insertions between mp3 frames)
 ### Build/Dependencies
 - docker engine is required (see https://docs.docker.com/engine/install/ for installation instructions)
 - use `./build` to build the image
